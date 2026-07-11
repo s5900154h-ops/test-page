@@ -1,0 +1,183 @@
+const STORAGE_KEY = "oshihub-data";
+
+// =====================
+// データ
+// =====================
+function getData(){
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+        schedules:[],
+        artists:[],
+        tickets:[],
+        memos:[]
+    };
+}
+
+function saveData(data){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// =====================
+// 追加
+// =====================
+function addSchedule(title,date,time,type){
+    const data = getData();
+    data.schedules.push({
+        id: Date.now(),
+        title,
+        date,
+        time,
+        type,
+        recorded: false
+    });
+    saveData(data);
+    renderHome();
+}
+
+// =====================
+// 視聴済みにする
+// =====================
+function markRecorded(id){
+
+    const data = getData();
+
+    const item = data.schedules.find(s => s.id == id);
+
+    if(!item){
+        console.log("not found:", id);
+        return;
+    }
+
+    item.recorded = true;
+
+    saveData(data);
+
+    renderHome();
+}
+
+// =====================
+// 削除
+// =====================
+function deleteItem(type,id){
+    const data = getData();
+    data[type] = data[type].filter(i => i.id != id);
+    saveData(data);
+    renderHome();
+}
+
+// =====================
+// ホーム
+// =====================
+function renderHome(){
+
+    const data = getData();
+    const list = document.getElementById("todayList");
+
+    if(!list) return;
+
+    list.innerHTML = "";
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    const week = new Date();
+    week.setHours(0,0,0,0);
+    week.setDate(today.getDate() + 7);
+
+    // =====================
+    // 📅 今週の予定
+    // =====================
+    const schedules = data.schedules.filter(s => {
+        const d = new Date(s.date);
+        d.setHours(0,0,0,0);
+        return d >= today && d <= week;
+    });
+
+    let html = "<h3>📅 今週の予定</h3>";
+
+    if(schedules.length === 0){
+        html += "<p style='color:#aaa'>予定なし</p>";
+    }else{
+        html += schedules.map(s => `
+            <div class="card">
+                <h3>${s.title}</h3>
+                <p>${s.date} ${s.time || ""}</p>
+                <span>${s.type}</span>
+            </div>
+        `).join("");
+    }
+
+    // =====================
+    // 🎫 チケット
+    // =====================
+    const tickets = data.tickets;
+
+    const notApplied = tickets.filter(t => !t.applied);
+    const notPaid = tickets.filter(t => t.applied && !t.paid);
+
+    html += "<h3 style='margin-top:20px;'>🎫 チケット</h3>";
+
+    if(notApplied.length === 0 && notPaid.length === 0){
+        html += "<p style='color:#aaa'>すべて完了</p>";
+    }else{
+
+        if(notApplied.length > 0){
+            html += "<p><b>未申込</b></p>";
+            html += notApplied.map(t => `
+                <div class="card" style="border-left:5px solid red;">
+                    <h3>${t.title}</h3>
+                    <p>未申込</p>
+                </div>
+            `).join("");
+        }
+
+        if(notPaid.length > 0){
+            html += "<p style='margin-top:10px;'><b>未入金</b></p>";
+            html += notPaid.map(t => `
+                <div class="card" style="border-left:5px solid orange;">
+                    <h3>${t.title}</h3>
+                    <p>未入金</p>
+                </div>
+            `).join("");
+        }
+    }
+
+    // =====================
+    // ⚠️ 出演予定（未視聴）
+    // =====================
+    const notRecorded = data.schedules.filter(s =>
+        !s.recorded &&
+        (s.type || "").includes("テ")
+    );
+
+    if(notRecorded.length > 0){
+
+        html += "<h3 style='margin-top:20px;'>⚠️ 出演予定（未視聴）</h3>";
+
+        html += notRecorded.map(s => `
+            <div class="card" style="border-left:5px solid #ffcc00;">
+                <h3>${s.title}</h3>
+                <p>${s.date} ${s.time || ""}</p>
+                <span>未視聴</span>
+
+                <button onclick="markRecorded(${s.id})"
+                    style="
+                        margin-top:8px;
+                        padding:6px 10px;
+                        border:none;
+                        background:#4caf50;
+                        color:white;
+                        border-radius:6px;
+                        cursor:pointer;
+                    ">
+                    視聴済みにする
+                </button>
+
+            </div>
+        `).join("");
+    }
+
+    list.innerHTML = html;
+}
+
+// 初期表示
+document.addEventListener("DOMContentLoaded", renderHome);
